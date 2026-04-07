@@ -1,0 +1,8 @@
+{
+  "name": "ImuMuxSelector",
+  "version": "1.0.0",
+  "description": "Reusable Arduino/PlatformIO library for CD74HC154-based sensor selection.",
+  "keywords": ["mux", "multiplexer", "decoder", "cd74hc154", "imu", "spi"],
+  "frameworks": "arduino",
+  "platforms": "*"
+}
