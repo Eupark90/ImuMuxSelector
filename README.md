@@ -153,20 +153,6 @@ void loop() {
 }
 ```
 
-### Reverse channel order / 채널 역방향 매핑
-
-If your board's silkscreen numbering runs opposite to the decoder output order (common when connector pins are mirrored), pass `true` as the third constructor argument.
-
-보드 실크스크린 번호와 디코더 출력 순서가 반대인 경우(커넥터 핀이 미러링될 때 흔히 발생), 세 번째 인자에 `true`를 전달합니다.
-
-```cpp
-ImuMuxSelector mux(
-    {.a0 = 9, .a1 = 8, .a2 = 7, .a3 = 6, .enable = 5},
-    16,
-    true   // logical 0 → physical channel 15 / 논리 0 → 물리 채널 15
-);
-```
-
 ### Reading 16 sensors in sequence / 16개 센서 순차 읽기
 
 ```cpp
@@ -183,6 +169,48 @@ for (uint8_t i = 0; i < 16; i++) {
     SPI.endTransaction();
 }
 ```
+
+### Inverted board wiring (recommended pattern) / 배선이 역방향인 경우 (권장 패턴)
+
+If the board wiring connects MUX Y0 to the sensor labeled "15" and Y15 to the sensor labeled "0" (a common result of mirrored connector footprints), keep the library in basic mode and handle the mapping explicitly in the application. This keeps the library simple and makes the mapping clearly visible in your code.
+
+보드 배선이 MUX Y0을 15번 센서에, Y15를 0번 센서에 연결하는 역방향 구조인 경우(미러링된 커넥터 풋프린트에서 흔히 발생), 라이브러리는 기본 모드로 유지하고 채널 매핑을 애플리케이션에서 명시적으로 처리하는 것을 권장합니다. 라이브러리를 단순하게 유지하고 매핑 의도를 코드에서 명확하게 표현할 수 있습니다.
+
+```cpp
+constexpr uint8_t SENSOR_COUNT = 16;
+
+// Basic mode — library passes the index straight to the decoder.
+// 기본 모드 — 라이브러리가 인덱스를 디코더에 그대로 전달합니다.
+ImuMuxSelector mux(
+    {.a0 = 9, .a1 = 8, .a2 = 7, .a3 = 6, .enable = 5},
+    SENSOR_COUNT
+    // reverseChannelOrder defaults to false / 기본값 false
+);
+
+// Application-level mapping: logical sensor N → MUX channel (15 - N)
+// 애플리케이션 레벨 매핑: 논리 센서 N → MUX 채널 (15 - N)
+inline uint8_t toMuxChannel(uint8_t sensorIndex) {
+    return (SENSOR_COUNT - 1) - sensorIndex;
+}
+
+SPISettings spiSettings(8000000, MSBFIRST, SPI_MODE3);
+
+// Iterate by logical sensor index; data[i] = sensor labeled i on the board.
+// 논리 센서 인덱스로 순회; data[i]는 보드에 i로 표시된 센서의 데이터입니다.
+for (uint8_t i = 0; i < SENSOR_COUNT; i++) {
+    SPI.beginTransaction(spiSettings);
+    mux.selectSensor(toMuxChannel(i));  // compensate for inverted wiring / 역방향 배선 보정
+
+    uint8_t result = SPI.transfer(0x00);
+
+    mux.disableAll();
+    SPI.endTransaction();
+}
+```
+
+> **Why not use `reverseChannelOrder = true`? / `reverseChannelOrder = true`를 쓰지 않는 이유?**  
+> The built-in reverse option works for simple cases, but handling the mapping in the application gives you full control — especially when the mapping is non-trivial or when you need to store results at specific indices independently of the MUX selection order.  
+> 내장 역방향 옵션은 단순한 경우에 동작하지만, 애플리케이션에서 매핑을 처리하면 완전한 제어권을 가질 수 있습니다. 특히 매핑이 단순하지 않거나 MUX 선택 순서와 무관하게 특정 인덱스에 결과를 저장해야 할 때 유용합니다.
 
 ---
 
